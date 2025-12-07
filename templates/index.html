@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock News Finder</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📈 Stock News Finder</h1>
+            <p>Cerca le ultime notizie su qualsiasi stock</p>
+        </header>
+
+        <div class="search-container">
+            <form class="search-form" id="searchForm">
+                <input 
+                    type="text" 
+                    class="search-input" 
+                    id="stockSymbol" 
+                    placeholder="Inserisci il simbolo della stock (es: AAPL, TSLA, MSFT)" 
+                    required
+                    autofocus
+                >
+                <button type="submit" class="search-button">Cerca Notizie</button>
+            </form>
+        </div>
+
+        <div id="loading" class="loading" style="display: none;">
+            <p>Caricamento notizie in corso...</p>
+        </div>
+
+        <div id="error" class="error" style="display: none;"></div>
+
+        <div id="results" class="news-container"></div>
+    </div>
+
+    <script>
+        const searchForm = document.getElementById('searchForm');
+        const stockSymbol = document.getElementById('stockSymbol');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        const results = document.getElementById('results');
+
+        searchForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const symbol = stockSymbol.value.trim().toUpperCase();
+            
+            if (!symbol) {
+                showError('Per favore inserisci un simbolo stock');
+                return;
+            }
+
+            // Mostra loading
+            loading.style.display = 'block';
+            error.style.display = 'none';
+            results.innerHTML = '';
+
+            try {
+                const response = await fetch(`/api/news/${symbol}`);
+                
+                if (!response.ok) {
+                    throw new Error(`Errore: ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                loading.style.display = 'none';
+
+                if (data.articles && data.articles.length > 0) {
+                    displayNews(data);
+                } else {
+                    results.innerHTML = `
+                        <div class="no-results">
+                            <h2>Nessuna notizia trovata per ${data.symbol}</h2>
+                            <p>Prova con un altro simbolo stock.</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                loading.style.display = 'none';
+                const errorMsg = err.message.includes('404') || err.message.includes('Nessuna notizia')
+                    ? `Nessuna notizia trovata per ${symbol}. Prova con un altro simbolo stock.`
+                    : `Errore nel caricamento: ${err.message}`;
+                showError(errorMsg);
+            }
+        });
+
+        function showError(message) {
+            error.textContent = message;
+            error.style.display = 'block';
+        }
+
+        function displayNews(data) {
+            results.innerHTML = '';
+
+            data.articles.forEach(article => {
+                const date = formatDate(article.publishedAt);
+                const sentimentClass = getSentimentClass(article.sentiment);
+                const sentimentBadge = article.sentiment ? 
+                    `<span class="news-sentiment ${sentimentClass}">${article.sentiment}</span>` : '';
+
+                const card = document.createElement('div');
+                card.className = 'news-card';
+                
+                card.innerHTML = `
+                    <div class="news-card-header">
+                        <h2 class="news-title">
+                            <a href="${article.url}" target="_blank" rel="noopener noreferrer">
+                                ${article.title}
+                            </a>
+                        </h2>
+                        ${sentimentBadge}
+                    </div>
+                    <div class="news-meta">
+                        <span class="news-source">${article.source}</span>
+                        <span class="news-date">${date}</span>
+                    </div>
+                    ${article.image ? `<img src="${article.image}" alt="${article.title}" class="news-image" onerror="this.style.display='none'">` : ''}
+                    ${article.description ? `<p class="news-description">${article.description}</p>` : ''}
+                `;
+
+                results.appendChild(card);
+            });
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'Data non disponibile';
+            
+            try {
+                const date = new Date(dateString);
+                return date.toLocaleDateString('it-IT', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            } catch (e) {
+                return dateString;
+            }
+        }
+
+        function getSentimentClass(sentiment) {
+            if (!sentiment) return '';
+            const lower = sentiment.toLowerCase();
+            if (lower.includes('positive') || lower.includes('bullish')) {
+                return 'sentiment-positive';
+            } else if (lower.includes('negative') || lower.includes('bearish')) {
+                return 'sentiment-negative';
+            }
+            return 'sentiment-neutral';
+        }
+    </script>
+</body>
+</html>
+
